@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkEnvironmentSeparation, deploymentEnvironment, migrationDatabaseUrl, validateDatabaseEnvironment, validateDeploymentEnvironment } from "@/lib/deployment-environment";
+import { parseAppEnvironment } from "@/lib/env";
 
-const configuration = (environment: string) => ({ SCOPEFLOW_ENV: environment, DATABASE_ENVIRONMENT: environment, DATABASE_URL: `postgresql://${environment}:password-${environment}@db-${environment}.example.invalid/app?sslmode=require`, BETTER_AUTH_SECRET: `unique-auth-secret-for-${environment}-${"x".repeat(32)}`, GROQ_API_KEY: `private-ai-key-${environment}`, BETTER_AUTH_URL: "https://api.example.invalid", FRONTEND_URL: "https://app.example.invalid" });
+const configuration = (environment: string) => ({ SCOPEFLOW_ENV: environment, DATABASE_ENVIRONMENT: environment, DATABASE_URL: `postgresql://${environment}:password-${environment}@db-${environment}.example.invalid/app?sslmode=require`, BETTER_AUTH_SECRET: `unique-auth-secret-for-${environment}-${"x".repeat(32)}`, GROQ_API_KEY: environment === "development" ? undefined : `private-ai-key-${environment}`, BETTER_AUTH_URL: "https://api.example.invalid", FRONTEND_URL: "https://app.example.invalid" });
+
+test("local development starts without a provider key and ignores any stale key", () => {
+  const development = configuration("development");
+  assert.equal(parseAppEnvironment(development).AI_PROVIDER, "disabled");
+  assert.equal(parseAppEnvironment({ ...development, GROQ_API_KEY: "fixture-stale-key" }).GROQ_API_KEY, undefined);
+  assert.equal(parseAppEnvironment({ ...development, SCOPEFLOW_ENV: "test", DATABASE_ENVIRONMENT: "test" }).GROQ_API_KEY, "test-only");
+  for (const environment of ["preview", "production"]) {
+    assert.equal(parseAppEnvironment(configuration(environment)).AI_PROVIDER, "groq");
+    assert.throws(() => parseAppEnvironment({ ...configuration(environment), GROQ_API_KEY: undefined }), /GROQ_API_KEY_REQUIRED/);
+  }
+});
 test("migration credentials can differ but the database, environment, TLS and schema must match runtime", () => {
   const values = configuration("production");
   assert.equal(migrationDatabaseUrl(values), values.DATABASE_URL);
@@ -33,13 +45,15 @@ test("remote databases need an explicit environment and TLS; deployment cookies 
   assert.throws(() => validateDeploymentEnvironment({ ...configuration("production"), NEXT_PUBLIC_GROQ_API_KEY: "private" }), /PUBLIC_SECRET_VARIABLE/);
   assert.equal(validateDeploymentEnvironment({ ...configuration("production"), COOKIE_DOMAIN: ".example.invalid" }), "production");
 });
-test("all environments must use different database targets, credentials, session secrets and AI keys", () => {
+test("all environments use different DB and session credentials, with AI keys only in deployed environments", () => {
   const configs = { development: configuration("development"), preview: configuration("preview"), production: configuration("production") };
   assert.equal(checkEnvironmentSeparation(configs).isolated, true);
-  for (const [key, error] of [["DATABASE_URL", "DATABASE_TARGET_REUSED"], ["BETTER_AUTH_SECRET", "AUTH_SECRET_REUSED"], ["GROQ_API_KEY", "AI_KEY_REUSED"]] as const) {
+  for (const [key, error] of [["DATABASE_URL", "DATABASE_TARGET_REUSED"], ["BETTER_AUTH_SECRET", "AUTH_SECRET_REUSED"]] as const) {
     const changed = structuredClone(configs); changed.preview[key] = configs.production[key];
     assert.throws(() => checkEnvironmentSeparation(changed), new RegExp(error));
   }
+  assert.throws(() => checkEnvironmentSeparation({ ...configs, preview: { ...configs.preview, GROQ_API_KEY: configs.production.GROQ_API_KEY } }), /AI_KEY_REUSED/);
+  assert.throws(() => checkEnvironmentSeparation({ ...configs, development: { ...configs.development, GROQ_API_KEY: "fixture-stale-key" } }), /DEVELOPMENT_AI_KEY_PRESENT/);
   const changed = structuredClone(configs);
   changed.preview.DATABASE_URL = configs.production.DATABASE_URL.replace("db-production", "db-preview");
   assert.throws(() => checkEnvironmentSeparation(changed), /DATABASE_CREDENTIALS_REUSED/);

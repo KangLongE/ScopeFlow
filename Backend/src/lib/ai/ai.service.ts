@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type ZodType } from "zod";
 import { Prisma, type AIAction, type AIUsage } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { getEnv } from "@/lib/env";
+import { getEnv, requireAIEnabled } from "@/lib/env";
 import { ApiError } from "@/lib/errors";
 import type { SessionContext } from "@/lib/auth/session";
 import { requireOwner } from "@/lib/auth/permissions";
@@ -36,9 +36,9 @@ export function executionView(usage: AIUsage) {
 
 export async function generateAI<T>(context: SessionContext, projectId: string, action: AIAction, schema: ZodType<T>, options: { regenerate?: boolean; model?: "fast" | "standard" | "reasoning"; changeId?: string } & AIExecutionOptions = {}) {
   requireOwner(context);
+  const env = requireAIEnabled();
   const input = await buildProjectAIContext(context, projectId, action, { changeId: options.changeId });
   if (Buffer.byteLength(JSON.stringify(input), "utf8") > 240_000) throw new ApiError("AI_CONTEXT_TOO_LARGE", "고객 조건과 승인 범위를 모두 전달하기에는 입력이 너무 큽니다. 입력을 정리한 뒤 다시 실행해주세요.", 413);
-  const env = getEnv();
   const model = options.model === "fast" ? env.AI_FAST_MODEL : options.model === "reasoning" ? env.AI_REASONING_MODEL : env.AI_STANDARD_MODEL;
   const prompt = prompts[action];
   const hash = requestHash(action, model, prompt.version, input);
@@ -97,8 +97,8 @@ export async function generateAI<T>(context: SessionContext, projectId: string, 
 export const aiUsageService = {
   async preview(context: SessionContext, projectId: string, action: AIAction, regenerate: boolean, changeId?: string) {
     requireOwner(context);
+    const env = requireAIEnabled();
     const input = await buildProjectAIContext(context, projectId, action, { changeId });
-    const env = getEnv();
     const model = action === "QUESTIONS" ? env.AI_FAST_MODEL : action === "SCOPE_COMPARISON" ? env.AI_REASONING_MODEL : env.AI_STANDARD_MODEL;
     const cached = !regenerate ? await prisma.aIResultCache.findFirst({ where: { workspaceId: context.workspaceId, hash: requestHash(action, model, prompts[action].version, input), expiresAt: { gt: new Date() }, result: { not: Prisma.JsonNull } }, select: { id: true } }) : null;
     const balances = await balance(prisma, context);

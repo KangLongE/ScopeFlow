@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { getEnv } from "@/lib/env";
+import { requireAIEnabled } from "@/lib/env";
 import type { AIProvider, AIResult } from "./provider";
 import { AIResponseError } from "./provider";
 import { providerContext, completionBudget, comparisonReferences } from "./request-budget";
@@ -27,7 +27,7 @@ export class GroqProvider implements AIProvider {
   readonly name = "groq";
 
   async generate<T>({ model, systemPrompt, input, schema }: { model: string; systemPrompt: string; input: unknown; schema: ZodType<T> }): Promise<AIResult<T>> {
-    const env = getEnv();
+    const env = requireAIEnabled();
     const references = comparisonReferences(providerContext(input));
     const wireSchema = groqJSONSchema(z.toJSONSchema(schema)) as Record<string, unknown>;
     const properties = wireSchema.properties as Record<string, unknown>;

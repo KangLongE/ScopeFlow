@@ -23,19 +23,26 @@ export function AIButton({ projectId, task, changeId, force = false, primary = f
   const snapshotId = credit.data?.asOf;
   const canRun = credit.canRun;
   const previewId = [projectId, task, changeId ?? "", force, snapshotId].join(":");
-  const [prepared, setPrepared] = useState<{ id: string; preview?: CreditPreview; error?: string } | null>(null);
+  const [prepared, setPrepared] = useState<{ id: string; preview?: CreditPreview; error?: string; code?: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
     if (!snapshotId || !canRun) return;
     const query = new URLSearchParams({ operation: operations[task], projectId, regenerate: String(force), ...(changeId ? { changeId } : {}) });
     void (async () => {
-      try { const response = await fetch("/api/ai?" + query.toString(), { cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Credit 정보를 확인하지 못했습니다."); if (!cancelled) setPrepared({ id: previewId, preview: data.preview }); }
+      try {
+        const response = await fetch("/api/ai?" + query.toString(), { cache: "no-store" });
+        const data = await response.json();
+        if (cancelled) return;
+        if (response.ok) setPrepared({ id: previewId, preview: data.preview });
+        else setPrepared({ id: previewId, error: data.error ?? "Credit 정보를 확인하지 못했습니다.", code: data.code });
+      }
       catch (failure) { if (!cancelled) setPrepared({ id: previewId, error: failure instanceof Error ? failure.message : "Credit 정보를 확인하지 못했습니다." }); }
     })();
     return () => { cancelled = true; };
   }, [previewId, snapshotId, canRun, projectId, task, force, changeId]);
   const preview = prepared?.id === previewId ? prepared.preview : undefined;
   const previewError = prepared?.id === previewId ? prepared.error : undefined;
+  const aiDisabled = prepared?.id === previewId && prepared.code === "AI_DISABLED";
   const check = useCallback(async function read(executionKey: string) {
     if (!alive.current) return;
     setPending(true); setUncertain(true);
@@ -100,8 +107,10 @@ export function AIButton({ projectId, task, changeId, force = false, primary = f
     <button type="button" className={"button " + (primary ? "primary" : "secondary")} disabled={!!block || !preview?.canExecute || pending || uncertain} onClick={() => void run()}>{pending && <LoaderCircle size={16} className="spin" />}{pending ? "AI " + labels[task] + " 중…" : (force ? "✧ AI 다시 " + labels[task] : "✧ AI " + labels[task])}{preview?.creditCost !== null && preview?.creditCost !== undefined && " · " + preview.creditCost + " Credit"}</button>
     {!block && preview && <p className="text-xs">잔여 {preview.availableCredits} Credit → 실행 후 예상 {preview.expectedRemaining} Credit<br />다른 실행이 없을 때의 예상값입니다. 캐시 재사용은 실제 차감 0 Credit입니다.</p>}
     {block && <p className="text-xs" role={credit.error ? "alert" : "status"}>{block}</p>}
-    {(credit.error || previewError || !credit.data) && !credit.loading && <button type="button" className="text-button" onClick={() => void refresh()}>Credit 다시 확인</button>}
-    <p className="text-xs">현재 검토 초안이 있는 작업은 실행하면 새 결과로 바뀝니다. 저장하지 않은 답변은 AI 입력에 포함되지 않습니다.</p>
+    {aiDisabled ? <a href={manual.href} className="text-button" onClick={continueManually}>수동 검토 계속하기</a> : <>
+      {(credit.error || previewError || !credit.data) && !credit.loading && <button type="button" className="text-button" onClick={() => void refresh()}>Credit 다시 확인</button>}
+      <p className="text-xs">현재 검토 초안이 있는 작업은 실행하면 새 결과로 바뀝니다. 저장하지 않은 답변은 AI 입력에 포함되지 않습니다.</p>
+    </>}
     {uncertain && <p role="status">실행 상태를 확인하고 있습니다. 자동으로 새 유료 요청을 보내지 않습니다.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {error && !execution && <a href={manual.href} className="text-button" onClick={continueManually}>수동 검토 계속하기 · 실제 차감량은 실행 기록에서 확인해주세요</a>}

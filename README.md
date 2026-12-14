@@ -33,12 +33,12 @@ Frontend는 기본적으로 `http://127.0.0.1:3001`의 Backend를 사용합니�
 
 ## 환경 변수
 
-DB, 인증, Groq 관련 값은 모두 Backend에만 둡니다.
+DB와 인증 값은 Backend에만 둡니다. 로컬 개발에서는 Groq 키 없이 실행합니다. 요구사항과 견적은 직접 입력할 수 있고 AI 응답 검증은 Backend의 `npm test`에서 모의 응답을 사용합니다.
 
 - `DATABASE_URL`
 - `DATABASE_ENVIRONMENT` (development / preview / production), 로컬 `SCOPEFLOW_ENV=development`
 - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `FRONTEND_URL`
-- `AI_PROVIDER=groq`, `GROQ_API_KEY`
+- `AI_PROVIDER=groq`, `GROQ_API_KEY` (Preview·Production)
 - `AI_FAST_MODEL=openai/gpt-oss-20b`
 - `AI_STANDARD_MODEL=openai/gpt-oss-120b`
 - `AI_REASONING_MODEL` (선택, 기본값은 Standard 모델)

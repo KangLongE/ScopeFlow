@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
     const data = await backendApi("/api/v1/ai/usage" + (query.size ? "?" + query.toString() : ""), { workspaceId, requestHeaders: request.headers });
     return NextResponse.json(data, { headers: { "cache-control": "no-store" } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof BackendError ? error.message : "Credit 정보를 확인하지 못했습니다. 다시 확인해주세요." }, { status: error instanceof BackendError ? error.status : 502 });
+    if (error instanceof BackendError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    return NextResponse.json({ error: "Credit 정보를 확인하지 못했습니다. 다시 확인해주세요." }, { status: 502 });
   }
 }

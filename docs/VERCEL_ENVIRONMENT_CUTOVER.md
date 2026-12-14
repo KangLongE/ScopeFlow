@@ -67,4 +67,18 @@ Backend의 Trusted Sources에 같은 팀 Frontend 프로젝트의 Preview → Pr
 
 2026-11-19에 양쪽 Production 프로젝트가 `91c242b` Ready 상태이고 운영 도메인이 이 배포를 가리킴을 확인했다. Backend 빌드 로그에 `prisma migrate status` 실행과 스키마 최신 상태가 표시됐다. Backend health·Frontend 비로그인 세션 확인·유료 이용 정책 초안은 200, 비로그인 내보내기는 401이었다. 운영 Origin의 CORS 사전 요청은 204, 외부 Origin은 403이었다. 존재하지 않는 합성 공유 링크를 조회해 404를 확인했고 같은 시각의 DB 연결에서 `scopeflow_production_app` 역할이 조회를 수행했다. 운영 검증은 읽기 요청으로 진행했다.
 
-직전 Frontend·Backend 배포의 고유 주소는 비로그인 요청에 Vercel 인증을 요구한다. 이전 환경 스냅샷 정리, 소유자 자격 증명 회전, Development와 Production AI 키 대조는 별도로 남았다.
+직전 Frontend·Backend 배포의 고유 주소는 비로그인 요청에 Vercel 인증을 요구한다. 이전 환경 스냅샷 정리와 소유자 자격 증명 회전은 별도로 남았다. 2026-12-08에는 Development에서 실제 AI 키를 제거하고 모의 응답 테스트를 사용하는 코드가 준비됐다.
+
+## 2026-12-08 기존 배포 점검
+
+- 두 운영 도메인은 `26c0415`에 연결되어 있고 두 프로젝트에서 Ready 및 Current를 확인했다. 직전 제한 계정 전환 버전 `91c242b`도 두 프로젝트에서 Ready이며 Instant Rollback 메뉴가 활성화되어 있다.
+- 삭제 전에 대시보드 목록에서 전환 전 Production 배포를 Frontend 6개, Backend 6개 확인했다. 12개의 고유 주소는 모두 비로그인 검사에서 Vercel 인증으로 리디렉션했다.
+- Neon의 확인 시점에 운영 제한 계정 연결 1개, 소유자 계정 연결 0개가 보였다. 관리자 마이그레이션과 간헐 실행 작업의 의존 여부는 점검 시점의 연결 수만으로 확인할 수 없다.
+
+전환 전 배포를 정리하려면 먼저 추가 도메인·연동 사용 여부를 확인하고 운영 및 롤백 버전을 보존한다. 삭제된 배포의 고유 주소를 사용하던 링크는 끊긴다. 소유자 비밀번호 교체 전에는 관리자 마이그레이션 접속을 별도로 확인한다. [Vercel 배포 관리](https://vercel.com/docs/deployments/managing-deployments)
+
+## 2026-12-08 전환 전 배포 삭제
+
+운영자 승인 후 별도 도메인이 없는 전환 전 배포 12개를 삭제했다. 두 프로젝트에서 각각 `8481df2`, `29e6a3e`, `8d5d9be`, `e102995`, `ffe444e`, `50dc2f4`에 해당한다. 모두 Vercel의 Recently Deleted Deployments에 들어갔으며 삭제 시점에 표시된 복구 가능 기간은 25~28일이었다.
+
+삭제 후 양쪽 운영 도메인의 `26c0415` Current와 `91c242b` Instant Rollback 활성 상태를 다시 확인했다. 운영 Frontend와 Backend health는 200, 비로그인 내보내기는 401이었다. DB 소유자 자격 증명 회전은 별도로 남았다.

@@ -13,7 +13,7 @@
 | Backend DB | 별도 로컬 개발 DB | 별도 비운영 DB | 고객 데이터 전용 DB |
 | DB 접속 계정·비밀번호 | 개발 전용 | Preview 전용 | 운영 전용 |
 | `BETTER_AUTH_SECRET` | 개발 전용 난수 | Preview 전용 난수 | 운영 전용 난수 |
-| `GROQ_API_KEY` | 개발 전용 키 | Preview 전용 키 | 운영 전용 키 |
+| `GROQ_API_KEY` | 없음. 수동 검토·모의 응답 테스트 | Preview 전용 키 | 운영 전용 키 |
 | `FRONTEND_URL` | 로컬 Frontend | 정확한 Preview Frontend Origin | 운영 Frontend Origin |
 | `BETTER_AUTH_URL` | 로컬 Backend | Preview Backend | 운영 Backend |
 | Frontend `BACKEND_URL` | 로컬 Backend | Preview Backend | 운영 Backend |
@@ -50,7 +50,7 @@ Set-Location Backend
 npm run ops:check-environments -- .env.development.audit .env.preview.audit .env.production.audit
 ```
 
-검사는 환경 태그·TLS, 서로 다른 DB 대상과 DB 자격 증명, 인증 Secret, AI 키를 확인한다. Neon의 pooled/direct 주소 차이로 같은 DB를 다른 DB로 오인하지 않도록 처리한다. 결과와 오류에는 비밀값을 출력하지 않는다. 검사는 실제 권한·유출 여부·백업 활성화를 증명하지 않는다.
+검사는 환경 태그·TLS, 서로 다른 DB 대상과 DB 자격 증명, 인증 Secret을 확인한다. Development의 키는 제거하고, 배포 환경의 두 AI 키가 서로 다른지 확인한다. Neon의 pooled/direct 주소 차이로 같은 DB를 다른 DB로 오인하지 않도록 처리한다. 결과와 오류에는 비밀값을 출력하지 않는다.
 
 코드의 런타임 검사와 Prisma 설정은 잘못된 환경 태그 및 비보호 원격 연결을 차단한다. 세 환경의 실제 값 대조와 Frontend의 실제 연결 대상 검증은 외부 설정 접근 후 수행해야 한다.
 
@@ -99,7 +99,9 @@ npm run db:restore:test -- backups/<검증한-파일>.sfbak
 
 ## 운영 적용과 남은 항목
 
-Vercel의 두 Production 도메인에 `91c242b`가 배포됐다. 운영 Backend에 변경한 제한 계정을 실제 조회에 사용함을 확인했다. Production·Preview의 Groq 키는 별도 Secret으로 지정했고 로컬 Development 키와 운영 키의 중복 여부는 미확인 상태다. 이전 배포는 당시 환경 스냅샷을 보유한다. 직전 Frontend·Backend의 고유 URL은 비로그인 요청을 Vercel 로그인으로 리디렉션했다. 과거 스냅샷 정리와 소유자 자격 증명의 회전은 별도 작업으로 남았다. [실제 적용 기록](VERCEL_ENVIRONMENT_CUTOVER.md)
+Vercel의 두 Production 도메인에 코드 전환 커밋 `91c242b`와 운영 기록 커밋 `26c0415`를 순서대로 배포했다. 운영 Backend에 변경한 제한 계정을 실제 조회에 사용함을 확인했다. Production·Preview의 Groq 키는 별도 Secret으로 지정했다. 이전 배포는 당시 환경 스냅샷을 보유한다. 11월 19일에 확인한 직전 Frontend·Backend의 고유 URL은 비로그인 요청을 Vercel 로그인으로 리디렉션했다. [실제 적용 기록](VERCEL_ENVIRONMENT_CUTOVER.md)
+
+이전 배포를 정리할 때는 두 프로젝트에서 현재 운영 도메인과 롤백 대상을 먼저 확인한다. 제한 계정 전환 이후의 롤백 배포를 보존하고, 소유자 계정에 의존하는 배포와 별도 관리자 작업의 범위를 확인한 뒤 자격 증명을 교체한다. 과거 배포로 Instant Rollback하면 그 시점의 환경 설정도 함께 돌아온다. 배포 보존 정책에는 최근 배포 예외가 있다. [Vercel 롤백](https://vercel.com/docs/instant-rollback), [배포 보존 정책](https://vercel.com/docs/deployment-retention)
 
 Neon 관리 API로 **6시간 PITR, 자동 스냅샷 스케줄 없음, 무료 플랜, main 브랜치 보호 미설정**을 확인했다. `Expires: never`는 브랜치 만료 설정으로, 무제한 복구 보존을 뜻하지 않는다. [Neon History window](https://github.com/neondatabase/website/blob/main/content/docs/postgres/backup-restore/history-window.md)와 [브랜치 만료 안내](https://neon.com/blog/expire-neon-branches-automatically)를 구분해 확인한다. [자동 스냅샷 스케줄은 유료 플랜 기능](https://api-docs.neon.tech/reference/setsnapshotschedule)이므로 플랜 업그레이드나 과금 설정을 실행하지 않았다.
 
@@ -114,6 +116,12 @@ Windows 작업 스케줄러의 `ScopeFlow - Daily Encrypted Backup`이 매일 �
 실행기에 포함하는 코드는 `Backend/scripts/backup.ts`를 Node용으로 번들한 `backup.mjs`와 `Backend/scripts/run-local-backup.ps1`이다. 실행기 코드를 갱신할 때에는 독립 설치본도 갱신한 뒤 스케줄러에서 작업을 실행해 새 아카이브와 성공 시각을 확인한다. 전체 아카이브 검증은 복호화한 데이터를 PostgreSQL 도구로 끝까지 읽어 null 장치로 보낸다.
 
 11월 17일 운영 아카이브를 사용자 전용 임시 PostgreSQL 18 클러스터에 복원했다. 6개 마이그레이션, 업무 테이블, 고객 계정·Scope 문서 존재, 외래키 검증 상태와 `pg_amcheck` 검사를 통과했다. 확인 후 임시 서버를 종료하고 데이터 디렉터리를 제거했다. 11월 19일에는 예약 작업도 실제 실행해 새 백업 생성과 전체 검증, 종료 코드 0을 확인했다.
+
+## 2026-12-08 후속 점검
+
+오전 9시 로컬 예약 백업이 종료 코드 0으로 끝났다. 검증 기록의 아카이브가 실제로 있고 암호화 사본 11개를 확인했다. 다음 실행은 12월 9일 오전 9시다. 운영자 선택에 따라 로컬 보관을 유지한다.
+
+개발 환경에서 외부 AI 키를 제거했다. AI 실행과 Credit 예약은 차단되며 화면에서 수동 검토로 이동할 수 있다. AI 응답 검증은 테스트의 모의 응답으로 실행한다. 운영 도메인의 이용 안내와 Backend health는 200, 비로그인 내보내기는 401을 반환했다. 이전 배포 목록의 현재 상태는 Vercel 로그인 후 확인할 수 있다.
 
 ## 공식 참고 자료
 

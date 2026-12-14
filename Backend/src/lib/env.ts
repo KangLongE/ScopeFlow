@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { validateDeploymentEnvironment } from "./deployment-environment";
+import { ApiError } from "./errors";
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1).refine(value => value.startsWith("postgresql://") || value.startsWith("postgres://"), "DATABASE_URL must be PostgreSQL"),
@@ -7,7 +8,7 @@ const schema = z.object({
   BETTER_AUTH_URL: z.url(),
   FRONTEND_URL: z.url(),
   COOKIE_DOMAIN: z.string().trim().optional().transform(value => value || undefined),
-  GROQ_API_KEY: z.string().min(1),
+  GROQ_API_KEY: z.string().trim().min(1).optional(),
   AI_PROVIDER: z.literal("groq").default("groq"),
   AI_FAST_MODEL: z.string().min(1).default("openai/gpt-oss-20b"),
   AI_STANDARD_MODEL: z.string().min(1).default("openai/gpt-oss-120b"),
@@ -18,7 +19,23 @@ const schema = z.object({
   AI_REQUEST_TOKEN_BUDGET: z.coerce.number().int().min(2048).max(131072).default(8000),
 });
 
-let cached: z.infer<typeof schema> | undefined;
-export function env() { if (!cached) { validateDeploymentEnvironment(process.env); cached = schema.parse(process.env); } return cached; }
+export function parseAppEnvironment(values: Record<string, string | undefined>) {
+  const environment = validateDeploymentEnvironment(values);
+  const key = environment === "development" ? undefined : environment === "test" ? "test-only" : values.GROQ_API_KEY;
+  const parsed = schema.parse({ ...values, GROQ_API_KEY: key });
+  if ((environment === "preview" || environment === "production") && !parsed.GROQ_API_KEY) {
+    throw new Error("Environment configuration failed: GROQ_API_KEY_REQUIRED");
+  }
+  return { ...parsed, AI_PROVIDER: environment === "development" ? "disabled" as const : parsed.AI_PROVIDER };
+}
+
+let cached: ReturnType<typeof parseAppEnvironment> | undefined;
+export function env() { return cached ??= parseAppEnvironment(process.env); }
 export const getEnv = env;
 export function validateEnv() { env(); }
+
+export function requireAIEnabled() {
+  const env = getEnv();
+  if (!env.GROQ_API_KEY) throw new ApiError("AI_DISABLED", "로컬 개발 환경에서는 AI가 꺼져 있습니다. 수동 검토를 계속할 수 있습니다.", 403);
+  return { ...env, GROQ_API_KEY: env.GROQ_API_KEY };
+}

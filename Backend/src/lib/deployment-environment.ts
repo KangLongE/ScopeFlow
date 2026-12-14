@@ -68,16 +68,21 @@ export function checkEnvironmentSeparation(configs: Record<"development" | "prev
     const values = configs[environment];
     if (validateDeploymentEnvironment({ ...values, SCOPEFLOW_ENV: environment }) !== environment) fail("AUDIT_ENVIRONMENT_MISMATCH");
     const authSecret = values.BETTER_AUTH_SECRET, aiKey = values.GROQ_API_KEY;
-    if (!authSecret || authSecret.length < 32 || !aiKey) return fail("MISSING_ENVIRONMENT_SECRET");
+    if (environment === "development" && aiKey) return fail("DEVELOPMENT_AI_KEY_PRESENT");
+    if (!authSecret || authSecret.length < 32 || (environment !== "development" && !aiKey)) return fail("MISSING_ENVIRONMENT_SECRET");
     const url = new URL(values.DATABASE_URL!);
     const target = hash(`${url.hostname.replace(/-pooler(?=\.)/, "")}:${url.port || "5432"}${url.pathname}`);
     const credential = hash(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`);
-    const auth = hash(authSecret), ai = hash(aiKey);
+    const auth = hash(authSecret);
     if (targets.has(target)) fail("DATABASE_TARGET_REUSED");
     if (credentials.has(credential)) fail("DATABASE_CREDENTIALS_REUSED");
     if (authSecrets.has(auth)) fail("AUTH_SECRET_REUSED");
-    if (aiKeys.has(ai)) fail("AI_KEY_REUSED");
-    targets.add(target); credentials.add(credential); authSecrets.add(auth); aiKeys.add(ai);
+    if (aiKey) {
+      const ai = hash(aiKey);
+      if (aiKeys.has(ai)) fail("AI_KEY_REUSED");
+      aiKeys.add(ai);
+    }
+    targets.add(target); credentials.add(credential); authSecrets.add(auth);
   }
   return { checkedEnvironments: ["development", "preview", "production"], isolated: true };
 }

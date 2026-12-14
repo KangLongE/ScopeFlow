@@ -10,7 +10,10 @@ import { buildProjectAIContext, reviewIssues } from "@/lib/services/ai-context.s
 import { changeRequestService as changes, scopeService as scopes, clientAccessService as client } from "@/lib/services/workflow.service";
 import { comparisonSchema, initialAnalysisSchema, questionsResultSchema, requirementsResultSchema, estimateResultSchema, scopeAIResultSchema } from "@/lib/model";
 
-const url = new URL(getEnv().DATABASE_URL);
+const env = getEnv();
+if (!env.GROQ_API_KEY || env.GROQ_API_KEY === "test-only") throw new Error("Live provider checks are unavailable in local development and tests. Use npm test for the mock responses.");
+const groqKey = env.GROQ_API_KEY;
+const url = new URL(env.DATABASE_URL);
 assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname === "/scopeflow_ux_20260928", "Only the disposable local database is allowed");
 const prior = process.argv.includes("--resume") ? JSON.parse(readFileSync("test-results/context-quality.json", "utf8")) : null;
 if (prior) assert.equal(prior.promptVersion, prompts.REQUIREMENTS.version, "Run a fresh quality check after a prompt version change");
@@ -30,7 +33,7 @@ globalThis.fetch = async (input, init) => {
   }
   if (!response.ok && String(input).startsWith("https://api.groq.com/")) {
     const detail = await response.clone().json().catch(() => null) as { error?: { message?: string; code?: string; failed_generation?: string } } | null;
-    console.error("Groq diagnosis:", detail?.error?.code, detail?.error?.message?.replaceAll(getEnv().GROQ_API_KEY, "[redacted]").slice(0, 1500));
+    console.error("Groq diagnosis:", detail?.error?.code, detail?.error?.message?.replaceAll(groqKey, "[redacted]").slice(0, 1500));
     if (detail?.error?.failed_generation) console.error("Fixture output diagnosis:", JSON.stringify({ length: detail.error.failed_generation.length, start: detail.error.failed_generation.slice(0, 160), end: detail.error.failed_generation.slice(-160) }));
   }
   if (response.ok && String(input).startsWith("https://api.groq.com/")) {
